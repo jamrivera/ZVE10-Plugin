@@ -10230,6 +10230,58 @@ static void test_pose_render_colors_alphas_mirror_portrait_outline(void)
     printf("  [PASS] pose_render_colors_alphas_mirror_portrait_outline\n");
 }
 
+static void test_pose_full_screen_flag_maps_1_to_1(void)
+{
+    uint8_t *mask = (uint8_t *)calloc(1u, ZVP_POSE_MASK_BYTES);
+    uint32_t *argb = (uint32_t *)malloc(ZVP_POSE_ARGB_BYTES);
+    uint32_t *fitted = (uint32_t *)malloc(ZVP_POSE_ARGB_BYTES);
+    assert(mask && argb && fitted);
+    const uint32_t on = 0x99FFAA00u;
+    const uint8_t land = ZVP_POSE_FLAG_FULL_SCREEN;
+    const uint8_t port = ZVP_POSE_FLAG_FULL_SCREEN | ZVP_POSE_FLAG_PORTRAIT_SRC;
+#define FS_AT(x, y) argb[(size_t)(y) * ZVP_POSE_W + (size_t)(x)]
+    pose_mask_set_px(mask, 0, 0, 2u);      /* corner of the live view */
+    pose_mask_set_px(mask, 639, 427, 2u);  /* opposite corner */
+    pose_mask_set_px(mask, 213, 34, 2u);   /* top edge of 16:9 video */
+    pose_mask_set_px(mask, 320, 450, 2u);  /* parameter bar: must never show */
+
+    zvp_pose_config_t cfg;
+    zvp_pose_default_config(&cfg);
+    for (int i = 0; i < 2; ++i) {
+        zvp_pose_render_argb_ex(mask, &cfg, i ? port : land, argb);
+        assert(FS_AT(0, 0) == on && FS_AT(639, 427) == on && FS_AT(213, 34) == on);
+        assert(FS_AT(1, 0) == 0u);
+        for (uint32_t y = ZVP_POSE_LIVE_H; y < ZVP_POSE_H; ++y) {
+            for (uint32_t x = 0u; x < ZVP_POSE_W; ++x) assert(FS_AT(x, y) == 0u);
+        }
+    }
+    /* mirror: left/right for landscape, across the short side for pre-rotated portrait */
+    cfg.mirror = 1u;
+    zvp_pose_render_argb_ex(mask, &cfg, land, argb);
+    assert(FS_AT(426, 34) == on && FS_AT(213, 34) == 0u);
+    zvp_pose_render_argb_ex(mask, &cfg, port, argb);
+    assert(FS_AT(213, 393) == on && FS_AT(213, 34) == 0u);
+    /* 180 degrees keeps the 16:9 frame (y=34..393) on itself */
+    cfg.mirror = 0u;
+    cfg.portrait = 2u;
+    for (int i = 0; i < 2; ++i) {
+        zvp_pose_render_argb_ex(mask, &cfg, i ? port : land, argb);
+        assert(FS_AT(426, 393) == on && FS_AT(213, 34) == 0u);
+    }
+    /* 90 / 270 degrees still use the fitted path */
+    for (uint8_t r = 1u; r <= 3u; r = (uint8_t)(r + 2u)) {
+        cfg.portrait = r;
+        zvp_pose_render_argb_ex(mask, &cfg, land, argb);
+        zvp_pose_render_argb_ex(mask, &cfg, 0u, fitted);
+        assert(memcmp(argb, fitted, ZVP_POSE_ARGB_BYTES) == 0);
+    }
+#undef FS_AT
+    free(mask);
+    free(argb);
+    free(fitted);
+    printf("  [PASS] pose_full_screen_flag_maps_1_to_1\n");
+}
+
 static void test_pose_jpg_auto_extract_and_sd_loading(void)
 {
     uint8_t *mask = (uint8_t *)malloc(ZVP_POSE_MASK_BYTES);
@@ -11875,6 +11927,7 @@ int main(void)
 #if ZVP_FEAT_POSE_GUIDE
     test_pose_rle_roundtrip_and_crc();
     test_pose_render_colors_alphas_mirror_portrait_outline();
+    test_pose_full_screen_flag_maps_1_to_1();
     test_pose_jpg_auto_extract_and_sd_loading();
     test_pose_memory_lifecycle_mutex_and_zoom_lever();
     test_pose_multi_angle_groups();

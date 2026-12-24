@@ -42,6 +42,11 @@ extern "C" {
 #define ZVP_POSE_PATH_LEN         256u
 
 #define ZVP_POSE_FLAG_PORTRAIT_SRC (1u << 0)
+/* Full-screen guide: the 640x480 mask maps 1:1 to the LCD instead of being fitted into
+ * the centred 480x360 area. Older builds ignore this bit and draw the fitted version. */
+#define ZVP_POSE_FLAG_FULL_SCREEN  (1u << 1)
+/* Live view fills y=0..427 (3:2); 16:9 video (y=34..393) shares the same centre line. */
+#define ZVP_POSE_LIVE_H            428u
 
 typedef enum zvp_pose_cat {
     ZVP_POSE_CAT_FULL    = 0, /* 全身 */

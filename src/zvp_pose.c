@@ -439,6 +439,24 @@ void zvp_pose_render_argb_ex(const uint8_t *mask75k,
     bool is_pre_portrait = (item_flags & ZVP_POSE_FLAG_PORTRAIT_SRC) != 0u;
     uint8_t rot = c.portrait & 0x03u; /* 0=默认, 1=90°, 2=180°, 3=270° */
 
+    /* 0. Full-screen guides, 0 / 180 degrees: 1:1 copy, flipped around the live-view centre
+     *    so lines stay on the real frame. The stock parameter bar (y >= 428) is never drawn on.
+     *    90 / 270 degrees fall through to the fitted path below. */
+    if ((item_flags & ZVP_POSE_FLAG_FULL_SCREEN) != 0u && (rot == 0u || rot == 2u)) {
+        bool r180 = (rot == 2u);
+        bool fx = is_pre_portrait ? r180 : (r180 != (c.mirror != 0u));
+        bool fy = is_pre_portrait ? (r180 != (c.mirror != 0u)) : r180;
+        for (int y = 0; y < (int)ZVP_POSE_LIVE_H; ++y) {
+            int sy = fy ? ((int)ZVP_POSE_LIVE_H - 1 - y) : y;
+            uint32_t *dst_row = out_argb + (size_t)y * ZVP_POSE_W;
+            for (int x = 0; x < (int)ZVP_POSE_W; ++x) {
+                int sx = fx ? ((int)ZVP_POSE_W - 1 - x) : x;
+                dst_row[x] = lut[mask_get_px(mask75k, sx, sy)];
+            }
+        }
+        return;
+    }
+
     /* 1. 0° / 180°：保持 4:3 画幅等比缩至 480x360 居中于 x=80..559, y=34..393
      *    缩放比 3/4 (步进 4/3) 下，k%3==0 时恰好跨过 1 像素：合并被跳过的相邻样本防 1px 断线。 */
     if (rot == 0u || rot == 2u) {
